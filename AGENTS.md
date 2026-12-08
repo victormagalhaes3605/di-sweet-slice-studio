@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Bakery architecture
+- Keep bakery catalog, schemas and pricing in `src/features/bakery/data.ts`; the server recalculates totals so client prices cannot be trusted.
+- Keep the cart in a shared React provider and persist submitted orders in Cloud; personal checkout fields are never written to browser storage.
+- Validate the shared admin password server-side and gate every private read or mutation with an encrypted session; navigation alone is not a security boundary.
+- Treat all payments as explicitly marked demonstrations until a real payment provider is connected; never fabricate payable Pix codes or mark payment confirmed during checkout.
+- Store order tables without public read grants and use the privileged client only after admin verification or validated public order creation.

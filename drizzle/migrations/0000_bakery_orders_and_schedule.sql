@@ -1,0 +1,15 @@
+CREATE TABLE public.bakery_orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text NOT NULL UNIQUE, customer jsonb NOT NULL, items jsonb NOT NULL, desired_date date NOT NULL, time_slot text NOT NULL, fulfillment text NOT NULL, payment_method text NOT NULL, status text NOT NULL DEFAULT 'Aguardando Pagamento', total numeric(10,2) NOT NULL, demo boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+GRANT ALL ON public.bakery_orders TO service_role;
+ALTER TABLE public.bakery_orders ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.bakery_availability (id text PRIMARY KEY, active boolean NOT NULL DEFAULT true);
+GRANT SELECT ON public.bakery_availability TO anon, authenticated;
+GRANT ALL ON public.bakery_availability TO service_role;
+ALTER TABLE public.bakery_availability ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public catalog availability" ON public.bakery_availability FOR SELECT TO anon, authenticated USING (true);
+INSERT INTO public.bakery_availability(id) VALUES ('brigadeiro'), ('morango'), ('limao'), ('cenoura');
+CREATE TABLE public.bakery_blocked_dates (date date PRIMARY KEY);
+GRANT SELECT ON public.bakery_blocked_dates TO anon, authenticated;
+GRANT ALL ON public.bakery_blocked_dates TO service_role;
+ALTER TABLE public.bakery_blocked_dates ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public production calendar" ON public.bakery_blocked_dates FOR SELECT TO anon, authenticated USING (true);
+INSERT INTO public.bakery_orders(code,customer,items,desired_date,time_slot,fulfillment,payment_method,status,total) VALUES ('DI-DEMO-001','{"name":"Mariana Oliveira","phone":"21999990001","cpf":"00000000000","address":"Pedido fictício"}','[{"productId":"brigadeiro","name":"Bolo de Brigadeiro","size":"M","flavor":"Chocolate","message":"Feliz aniversário, Mari!","notes":"Sem castanhas","quantity":1,"price":135}]',current_date+7,'14h às 17h','Retirada','Pix','Confirmada / Em Produção',135), ('DI-DEMO-002','{"name":"Rafael Santos","phone":"21999990002","cpf":"00000000000","address":"Pedido fictício"}','[{"productId":"limao","name":"Torta de Limão","size":"P","flavor":"Tradicional","message":"","notes":"","quantity":1,"price":85}]',current_date+9,'10h às 13h','Retirada','Cartão','Aguardando Pagamento',85);

@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796759263029,
+      "tag": "0000_bakery_orders_and_schedule",
+      "breakpoints": true
+    }
+  ]
+}
