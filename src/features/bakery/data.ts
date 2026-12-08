@@ -1,16 +1,13 @@
+
 import { z } from 'zod';
-import brigadeiro from '@/assets/brigadeiro.asset.json';
-import morango from '@/assets/morango.asset.json';
-import limao from '@/assets/limao.asset.json';
-import cenoura from '@/assets/cenoura.asset.json';
 export const brand = 'Bolos e tortas da Di';
 export const whatsapp = 'https://wa.me/5521986413022';
 export const categories = ['Todos', 'Bolos Caseiros', 'Bolos Festivos', 'Tortas'];
 export const products = [
- {id:'brigadeiro',name:'Bolo de Brigadeiro',category:'Bolos Festivos',description:'Massa de chocolate fofinha, recheio cremoso e muito brigadeiro.',price:110,image:brigadeiro.url,badge:'O queridinho',flavors:['Chocolate','Chocolate com doce de leite']},
- {id:'morango',name:'Bolo de Ninho com Morango',category:'Bolos Festivos',description:'A delicadeza do creme de Ninho com morangos fresquinhos.',price:120,image:morango.url,badge:'Feito para celebrar',flavors:['Baunilha com Ninho','Baunilha com chantilly']},
- {id:'limao',name:'Torta de Limão',category:'Tortas',description:'Base crocante, creme de limão e um suspiro de merengue.',price:85,image:limao.url,badge:'Na medida certa',flavors:['Tradicional','Limão siciliano']},
- {id:'cenoura',name:'Bolo de Cenoura',category:'Bolos Caseiros',description:'Sabor de casa, com aquela cobertura generosa de chocolate.',price:55,image:cenoura.url,badge:'Sabor de casa',flavors:['Chocolate','Brigadeiro']},
+ {id:'brigadeiro',name:'Bolo de Brigadeiro',category:'Bolos Festivos',description:'Massa de chocolate fofinha, recheio cremoso e muito brigadeiro.',price:110,image:'/images/di-brigadeiro.webp',badge:'O queridinho',flavors:['Chocolate','Chocolate com doce de leite']},
+ {id:'morango',name:'Bolo de Ninho com Morango',category:'Bolos Festivos',description:'A delicadeza do creme de Ninho com morangos fresquinhos.',price:120,image:'/images/di-morango.webp',badge:'Feito para celebrar',flavors:['Baunilha com Ninho','Baunilha com chantilly']},
+ {id:'limao',name:'Torta de Limão',category:'Tortas',description:'Base crocante, creme de limão e um suspiro de merengue.',price:85,image:'/images/di-limao.webp',badge:'Na medida certa',flavors:['Tradicional','Limão siciliano']},
+ {id:'cenoura',name:'Bolo de Cenoura',category:'Bolos Caseiros',description:'Sabor de casa, com aquela cobertura generosa de chocolate.',price:55,image:'/images/di-cenoura.webp',badge:'Sabor de casa',flavors:['Chocolate','Brigadeiro']},
 ];
 export type Product = typeof products[number];
 export const sizes = [{id:'P',label:'P · 1 kg',extra:0},{id:'M',label:'M · 1,5 kg',extra:25},{id:'G',label:'G · 2 kg',extra:50}];
