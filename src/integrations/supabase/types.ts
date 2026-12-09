@@ -57,6 +57,12 @@ export type Database = {
           status: string
           time_slot: string
           total: number
+          asaas_customer_id: string | null
+          asaas_invoice_url: string | null
+          asaas_payment_id: string | null
+          paid_at: string | null
+          pix_copy_paste: string | null
+          pix_qr_code: string | null
         }
         ComputedFields: never
         Insert: {
@@ -72,6 +78,12 @@ export type Database = {
           status?: string
           time_slot: string
           total: number
+          asaas_customer_id?: string | null
+          asaas_invoice_url?: string | null
+          asaas_payment_id?: string | null
+          paid_at?: string | null
+          pix_copy_paste?: string | null
+          pix_qr_code?: string | null
         }
         Update: {
           code?: string
@@ -86,6 +98,12 @@ export type Database = {
           status?: string
           time_slot?: string
           total?: number
+          asaas_customer_id?: string | null
+          asaas_invoice_url?: string | null
+          asaas_payment_id?: string | null
+          paid_at?: string | null
+          pix_copy_paste?: string | null
+          pix_qr_code?: string | null
         }
         Relationships: []
       }

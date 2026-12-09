@@ -37,6 +37,16 @@ export const Route = createFileRoute('/admin')({
     ),
   loader: ({ context }) => context.queryClient.ensureQueryData(sessionQuery),
   component: Admin,
+  errorComponent: ({ error, reset }) => (
+    <main className="content-width page-content">
+      <span className="eyebrow">ÁREA DA CONFEITARIA</span>
+      <h1>Não foi possível carregar o painel</h1>
+      <p className="form-error" role="alert">
+        {error instanceof Error ? error.message : 'Erro inesperado.'}
+      </p>
+      <Button onClick={() => reset()}>Tentar novamente</Button>
+    </main>
+  ),
 });
 
 function Admin() {
@@ -127,6 +137,7 @@ function Admin() {
 const ordersQuery = queryOptions({
   queryKey: ['admin-orders'],
   queryFn: () => getAdminOrders(),
+  refetchInterval: 10000,
 });
 
 const availQuery = queryOptions({
@@ -280,6 +291,23 @@ function AdminPanel() {
                       <p>
                         Pagamento: {o.payment_method} {o.demo ? '(demonstrativo)' : ''}
                       </p>
+
+                      {o.asaas_payment_id && <p>Cobrança Asaas: {o.asaas_payment_id}</p>}
+                      {o.asaas_invoice_url && (
+                        <p>
+                          Fatura:{' '}
+                          <a
+                            href={o.asaas_invoice_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Abrir link Asaas
+                          </a>
+                        </p>
+                      )}
+                      {o.paid_at && (
+                        <p>Pago em: {new Date(o.paid_at).toLocaleString('pt-BR')}</p>
+                      )}
 
                       <label>
                         Status
