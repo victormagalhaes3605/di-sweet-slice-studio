@@ -9,7 +9,7 @@ export const products = [
  {id:'limao',name:'Torta de Limão',category:'Tortas',description:'Base crocante, creme de limão e um suspiro de merengue.',price:85,image:'/images/di-limao.webp',badge:'Na medida certa',flavors:['Tradicional','Limão siciliano']},
  {id:'cenoura',name:'Bolo de Cenoura',category:'Bolos Caseiros',description:'Sabor de casa, com aquela cobertura generosa de chocolate.',price:55,image:'/images/di-cenoura.webp',badge:'Sabor de casa',flavors:['Chocolate','Brigadeiro']},
 ];
-export type Product = typeof products[number];
+export type Product = {id:string;name:string;category:string;description:string;price:number;image:string;badge:string;flavors:string[];active?:boolean;sortOrder?:number};
 export const sizes = [{id:'P',label:'P · 1 kg',extra:0},{id:'M',label:'M · 1,5 kg',extra:25},{id:'G',label:'G · 2 kg',extra:50}];
 export const money = (value:number) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value);
 export const dayKey = (date:Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -19,6 +19,6 @@ export const itemSchema=z.object({productId:z.string().max(40),size:z.enum(['P',
 export type CartItem=z.infer<typeof itemSchema>;
 export const orderSchema=z.object({items:z.array(itemSchema).min(1).max(30),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),slot:z.enum(['10h às 13h','14h às 17h']),fulfillment:z.enum(['Retirada','Entrega']),payment:z.enum(['Pix','Cartão']),name:z.string().trim().min(3).max(100),phone:z.string().regex(/^\d{10,11}$/,'Informe um WhatsApp válido.'),cpf:z.string().regex(/^\d{11}$/,'Informe os 11 dígitos do CPF.'),address:z.string().max(250),zip:z.string().max(9)}).superRefine((v,ctx)=>{if(v.fulfillment==='Entrega' && (v.address.trim().length<8 || !/^\d{8}$/.test(v.zip.replace(/\D/g,''))))ctx.addIssue({code:'custom',message:'Informe endereço completo e CEP válido.',path:['address']});});
 export type OrderInput=z.infer<typeof orderSchema>;
-export const itemPrice=(item:CartItem)=>{const product=products.find(p=>p.id===item.productId);return (product?.price??0)+(sizes.find(s=>s.id===item.size)?.extra??0);};
+export const itemPrice=(item:CartItem,catalog:Product[]=products)=>{const product=catalog.find(p=>p.id===item.productId);return (product?.price??0)+(sizes.find(s=>s.id===item.size)?.extra??0);};
 export const deliveryFee=(mode:string)=>mode==='Entrega'?15:0;
 export const statuses=['Aguardando Pagamento','Confirmada / Em Produção','Pronta','Entregue'] as const;

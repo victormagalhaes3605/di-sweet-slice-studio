@@ -14,6 +14,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      bakery_products: {
+        Row: {
+          active: boolean
+          badge: string | null
+          category: string
+          created_at: string
+          description: string
+          flavors: Json
+          id: string
+          image: string
+          name: string
+          price: number
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          badge?: string | null
+          category: string
+          created_at?: string
+          description?: string
+          flavors?: Json
+          id: string
+          image: string
+          name: string
+          price: number
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          badge?: string | null
+          category?: string
+          created_at?: string
+          description?: string
+          flavors?: Json
+          id?: string
+          image?: string
+          name?: string
+          price?: number
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bakery_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       bakery_availability: {
         Row: {
           active: boolean

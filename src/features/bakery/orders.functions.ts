@@ -1,40 +1,27 @@
 import { createServerFn } from '@tanstack/react-start';
-import { useSession, setResponseHeader } from '@tanstack/react-start/server';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { orderSchema, products, sizes, isScheduleAllowed, deliveryFee, statuses } from './data';
+import { orderSchema, itemSchema, sizes, isScheduleAllowed, deliveryFee, statuses } from './data';
 const isDevelopment = import.meta.env.DEV || process.env['NODE_ENV'] === 'development';
-const DEV_SESSION_SECRET = 'di-admin-development-session-secret-not-for-production';
-function resolveSessionSecret(): string {
-  const configured = process.env['SESSION_SECRET'];
-  if (configured) return configured;
-  if (isDevelopment) return DEV_SESSION_SECRET;
-  throw new Error('Proteção do painel indisponível.');
-}
-async function session(){
-  const password = resolveSessionSecret();
-  setResponseHeader('Cache-Control','no-store');
-  return useSession<{unlocked?:boolean}>({password,name:'di-admin',maxAge:86400,cookie:{httpOnly:true,secure:!isDevelopment,sameSite:'lax',path:'/'}});
-}
+async function requireAdmin(){const {requireAdmin:check}=await import('./admin.server');await check();}
 function dbError(context: string, error: { message?: string; code?: string; details?: string } | null): Error {
   if (error) console.error(`[bakery] ${context}`, error);
   const detail = [error?.code, error?.message, error?.details].filter(Boolean).join(' · ');
   return new Error(isDevelopment && detail ? `${context}: ${detail}` : context);
 }
-async function requireAdmin(){const s=await session();if(!s.data.unlocked)throw new Error('Acesso não autorizado.');}
-export const unlockAdmin=createServerFn({method:'POST'}).inputValidator(z.object({password:z.string().min(1).max(200)})).handler(async({data})=>{ const expected=process.env['SITE_PASSWORD'];if(!expected)return {ok:false};const a=createHash('sha256').update(data.password).digest();const b=createHash('sha256').update(expected).digest();if(!timingSafeEqual(a,b))return {ok:false};await (await session()).update({unlocked:true});return {ok:true};});
-export const adminSession=createServerFn({method:'GET'}).handler(async()=>({unlocked:Boolean((await session()).data.unlocked)}));
-export const lockAdmin=createServerFn({method:'POST'}).handler(async()=>{await (await session()).clear();return {ok:true};});
+export const unlockAdmin=createServerFn({method:'POST'}).inputValidator(z.object({password:z.string().min(1).max(200)})).handler(async({data})=>{ const {verifyAdminPassword,getAdminSession}=await import('./admin.server'); if(!(await verifyAdminPassword(data.password)))return {ok:false}; await (await getAdminSession()).update({unlocked:true}); return {ok:true};});
+export const adminSession=createServerFn({method:'GET'}).handler(async()=>{const {getAdminSession}=await import('./admin.server');return {unlocked:Boolean((await getAdminSession()).data.unlocked)};});
+export const lockAdmin=createServerFn({method:'POST'}).handler(async()=>{const {getAdminSession}=await import('./admin.server');await (await getAdminSession()).clear();return {ok:true};});
 export const getAvailability=createServerFn({method:'GET'}).handler(async()=>{const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const [items,dates]=await Promise.all([supabaseAdmin.from('bakery_availability').select('*'),supabaseAdmin.from('bakery_blocked_dates').select('*')]);if(items.error||dates.error)throw dbError('Não foi possível consultar a agenda.',items.error??dates.error);return {items:items.data??[],dates:(dates.data??[]).map(d=>d.date)};});
 export const submitOrder=createServerFn({method:'POST'}).inputValidator(orderSchema).handler(async({data})=>{
   if(!isScheduleAllowed(data.date,data.slot))throw new Error('Escolha uma data e horário com pelo menos 48h de antecedência.');
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-  const [available,blocked]=await Promise.all([supabaseAdmin.from('bakery_availability').select('*'),supabaseAdmin.from('bakery_blocked_dates').select('*').eq('date',data.date)]);
-  if(available.error||blocked.error)throw new Error('Não foi possível consultar a agenda.');
+  const {loadProducts}=await import('./catalog.server');
+  const [blocked,catalog]=await Promise.all([supabaseAdmin.from('bakery_blocked_dates').select('*').eq('date',data.date),loadProducts()]);
+  if(blocked.error)throw new Error('Não foi possível consultar a agenda.');
   if(blocked.data?.length)throw new Error('Esta data está sem disponibilidade.');
   const items=data.items.map(item=>{
-    const p=products.find(p=>p.id===item.productId);
-    if(!p||available.data?.find(a=>a.id===p.id)?.active===false||!p.flavors.includes(item.flavor))throw new Error('Um sabor está indisponível. Revise seu carrinho.');
+    const p=catalog.products.find(p=>p.id===item.productId);
+    if(!p||p.active===false||!p.flavors.includes(item.flavor))throw new Error('Um sabor está indisponível. Revise seu carrinho.');
     return {...item,name:p.name,price:p.price+(sizes.find(s=>s.id===item.size)?.extra??0)};
   });
   const total=items.reduce((sum,i)=>sum+i.price*i.quantity,0)+deliveryFee(data.fulfillment);
@@ -124,5 +111,56 @@ export const getOrderPaymentStatus=createServerFn({method:'POST'}).inputValidato
 });
 export const getAdminOrders=createServerFn({method:'GET'}).handler(async()=>{await requireAdmin();const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const {data,error}=await supabaseAdmin.from('bakery_orders').select('*').order('desired_date');if(error)throw dbError('Não foi possível carregar as encomendas.',error);return data??[];});
 export const updateOrderStatus=createServerFn({method:'POST'}).inputValidator(z.object({id:z.uuid(),status:z.enum(statuses)})).handler(async({data})=>{await requireAdmin();const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const {error}=await supabaseAdmin.from('bakery_orders').update({status:data.status}).eq('id',data.id);if(error)throw new Error('Não foi possível atualizar.');return {ok:true};});
+const adminOrderInput=z.object({
+  name:z.string().trim().min(1).max(100),
+  phone:z.string().trim().max(20),
+  cpf:z.string().trim().max(14),
+  address:z.string().trim().max(250),
+  zip:z.string().trim().max(9),
+  date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/,'Informe uma data válida.'),
+  slot:z.enum(['10h às 13h','14h às 17h']),
+  fulfillment:z.enum(['Retirada','Entrega']),
+  payment:z.enum(['Pix','Cartão']),
+  status:z.enum(statuses),
+  items:z.array(itemSchema).min(1).max(30),
+  demo:z.boolean(),
+});
+async function resolveAdminOrderItems(items:z.infer<typeof itemSchema>[],fulfillment:string){
+  const {loadProducts}=await import('./catalog.server');
+  const {products:catalog}=await loadProducts();
+  const resolved=items.map(item=>{
+    const product=catalog.find(p=>p.id===item.productId);
+    if(!product)throw new Error('Produto inválido.');
+    if(!product.flavors.includes(item.flavor))throw new Error(`Sabor inválido para ${product.name}.`);
+    return {...item,name:product.name,price:product.price+(sizes.find(s=>s.id===item.size)?.extra??0)};
+  });
+  const total=resolved.reduce((sum,i)=>sum+i.price*i.quantity,0)+deliveryFee(fulfillment);
+  return {items:resolved,total};
+}
+function adminOrderCustomer(data:z.infer<typeof adminOrderInput>){return {name:data.name,phone:data.phone,cpf:data.cpf,address:data.address,zip:data.zip};}
+export const createAdminOrder=createServerFn({method:'POST'}).inputValidator(adminOrderInput).handler(async({data})=>{
+  await requireAdmin();
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const {items,total}=await resolveAdminOrderItems(data.items,data.fulfillment);
+  const code=`DI-${crypto.randomUUID().slice(0,8).toUpperCase()}`;
+  const {error}=await supabaseAdmin.from('bakery_orders').insert({code,customer:adminOrderCustomer(data),items,desired_date:data.date,time_slot:data.slot,fulfillment:data.fulfillment,payment_method:data.payment,status:data.status,total,demo:data.demo});
+  if(error)throw dbError('Não foi possível criar a encomenda.',error);
+  return {ok:true,code};
+});
+export const updateAdminOrder=createServerFn({method:'POST'}).inputValidator(adminOrderInput.extend({id:z.uuid()})).handler(async({data})=>{
+  await requireAdmin();
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const {items,total}=await resolveAdminOrderItems(data.items,data.fulfillment);
+  const {error}=await supabaseAdmin.from('bakery_orders').update({customer:adminOrderCustomer(data),items,desired_date:data.date,time_slot:data.slot,fulfillment:data.fulfillment,payment_method:data.payment,status:data.status,total,demo:data.demo}).eq('id',data.id);
+  if(error)throw dbError('Não foi possível atualizar a encomenda.',error);
+  return {ok:true};
+});
+export const deleteAdminOrder=createServerFn({method:'POST'}).inputValidator(z.object({id:z.uuid()})).handler(async({data})=>{
+  await requireAdmin();
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const {error}=await supabaseAdmin.from('bakery_orders').delete().eq('id',data.id);
+  if(error)throw dbError('Não foi possível apagar a encomenda.',error);
+  return {ok:true};
+});
 export const setProductActive=createServerFn({method:'POST'}).inputValidator(z.object({id:z.enum(['brigadeiro','morango','limao','cenoura']),active:z.boolean()})).handler(async({data})=>{await requireAdmin();const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const {error}=await supabaseAdmin.from('bakery_availability').update({active:data.active}).eq('id',data.id);if(error)throw new Error('Não foi possível atualizar.');return {ok:true};});
 export const blockDate=createServerFn({method:'POST'}).inputValidator(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),blocked:z.boolean()})).handler(async({data})=>{await requireAdmin();const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const result=data.blocked?await supabaseAdmin.from('bakery_blocked_dates').upsert({date:data.date}):await supabaseAdmin.from('bakery_blocked_dates').delete().eq('date',data.date);if(result.error)throw new Error('Não foi possível atualizar a agenda.');return {ok:true};});
