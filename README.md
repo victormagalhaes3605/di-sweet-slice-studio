@@ -1,24 +1,39 @@
-# Di Sweet Slice Studio
+# 🍰 Di Sweet Slice Studio
 
-Implement exactly the screenshot and nothing else
+E-commerce de uma loja de bolos artesanais, com cardápio online, carrinho de compras, pedidos e pagamentos integrados.
 
-This project was built with [Lovable](https://lovable.dev).
+## ✨ Funcionalidades
+- Cardápio de bolos com fotos e descrições
+- Carrinho de compras e finalização de pedidos
+- Pagamentos online via **Asaas**, com webhook de confirmação
+- Painel administrativo para gestão de produtos e pedidos
+- Página "como funciona" e contato
 
-## Build with Lovable
+## 🛠️ Tecnologias
+- **TypeScript** e **React**
+- **TanStack Start / TanStack Router** (full-stack)
+- **Tailwind CSS** e componentes **shadcn/ui** (Radix UI)
+- **Supabase** (banco de dados e backend)
+- **Drizzle ORM**
+- **Asaas** (pagamentos)
+- Testes com **Vitest**
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/e3a03f74-c316-4e3c-893e-061e22ca3d48).
+## 🤖 Desenvolvimento assistido por IA
+Este projeto foi desenvolvido com apoio de ferramentas de IA — **Lovable**, **OpenCode** e **Gemini** — combinadas com revisão e ajustes manuais de código, regras de negócio e integrações.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## 🚀 Como rodar localmente
+Pré-requisitos: Node.js e npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+git clone https://github.com/victormagalhaes3605/di-sweet-slice-studio.git
+cd di-sweet-slice-studio
+npm install
 npm run dev
 ```
+
+Configure as variáveis de ambiente a partir do `.env.example` (Supabase e Asaas). Nunca commite chaves reais.
+
+## 👤 Autor
+**Victor Magalhães** — estudante de Ciência da Computação e técnico em informática.
+- GitHub: https://github.com/victormagalhaes3605
+- LinkedIn: https://www.linkedin.com/in/vtmagalhaess
