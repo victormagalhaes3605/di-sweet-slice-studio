@@ -79,8 +79,9 @@ export class AsaasError extends Error {
 }
 
 function apiKey(): string | undefined {
-  const key = process.env["ASAAS_API_KEY"];
-  return key && key.trim() ? key.trim() : undefined;
+  const raw = process.env["ASAAS_API_KEY"]?.trim().replace(/^\\+/, "");
+  if (!raw) return undefined;
+  return /^aact_/i.test(raw) ? `$${raw}` : raw;
 }
 
 export function isAsaasConfigured(): boolean {
