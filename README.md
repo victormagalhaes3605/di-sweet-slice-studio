@@ -2,6 +2,8 @@
 
 E-commerce de uma loja de bolos artesanais, com cardápio online, carrinho de compras, pedidos e pagamentos integrados.
 
+![Bolos e tortas da Di](docs/screenshot.jpg)
+
 ## ✨ Funcionalidades
 - Cardápio de bolos com fotos e descrições
 - Carrinho de compras e finalização de pedidos
