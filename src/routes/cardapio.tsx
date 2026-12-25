@@ -22,7 +22,7 @@ function Catalog() {
   const [category, setCategory] = useState('Todos');
   const [search, setSearch] = useState('');
   const { data } = useSuspenseQuery(catalogQuery);
-  const products = data.products;
+  const products = data.products.filter((p) => p.active !== false);
   const tabs = ['Todos', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))];
   const filtered = products.filter(
     (p) =>

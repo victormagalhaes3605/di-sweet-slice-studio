@@ -4,19 +4,24 @@ import { z } from 'zod';
 async function requireAdmin(){const {requireAdmin:check}=await import('./admin.server');await check();}
 
 export const getCatalog = createServerFn({ method: 'GET' }).handler(async () => {
-  const { loadProducts, loadBannerImage } = await import('./catalog.server');
-  const [{ products }, bannerImage] = await Promise.all([loadProducts(), loadBannerImage()]);
-  return { products, bannerImage };
+  const { loadProducts, loadBannerImage, loadGallery } = await import('./catalog.server');
+  const [{ products }, bannerImage, gallery] = await Promise.all([
+    loadProducts(),
+    loadBannerImage(),
+    loadGallery(),
+  ]);
+  return { products, bannerImage, gallery };
 });
 
 export const getAdminCatalog = createServerFn({ method: 'GET' }).handler(async () => {
   await requireAdmin();
-  const { loadProducts, loadBannerImage } = await import('./catalog.server');
-  const [{ products, needsMigration }, bannerImage] = await Promise.all([
+  const { loadProducts, loadBannerImage, loadGallery } = await import('./catalog.server');
+  const [{ products, needsMigration }, bannerImage, gallery] = await Promise.all([
     loadProducts(),
     loadBannerImage(),
+    loadGallery(),
   ]);
-  return { products, bannerImage, needsMigration };
+  return { products, bannerImage, gallery, needsMigration };
 });
 
 const productInput = z.object({
@@ -175,7 +180,7 @@ export const uploadSiteImage = createServerFn({ method: 'POST' })
   .inputValidator(
     z.object({
       dataUrl: z.string().min(20).max(8_000_000),
-      folder: z.enum(['banner', 'products']),
+      folder: z.enum(['banner', 'products', 'gallery']),
     })
   )
   .handler(async ({ data }) => {
@@ -209,4 +214,97 @@ export const uploadSiteImage = createServerFn({ method: 'POST' })
 
     const { data: publicData } = supabaseAdmin.storage.from(bucket).getPublicUrl(path);
     return { url: publicData.publicUrl };
+  });
+
+const galleryItemInput = z.object({
+  image: z.string().trim().min(1, 'Informe a foto.').max(2000),
+  caption: z.string().trim().max(160),
+  category: z.string().trim().min(1, 'Informe a categoria.').max(50),
+  active: z.boolean(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+});
+
+export const createGalleryImage = createServerFn({ method: 'POST' })
+  .inputValidator(galleryItemInput)
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const { loadGallery, saveGallery } = await import('./catalog.server');
+    const images = await loadGallery();
+    const sortOrder =
+      data.sortOrder ?? images.reduce((max, image) => Math.max(max, image.sortOrder), 0) + 1;
+    const created = {
+      id: crypto.randomUUID(),
+      image: data.image,
+      caption: data.caption,
+      category: data.category,
+      active: data.active,
+      sortOrder,
+    };
+    const gallery = await saveGallery([...images, created]);
+    return { ok: true, gallery };
+  });
+
+export const addGalleryImages = createServerFn({ method: 'POST' })
+  .inputValidator(
+    z.object({
+      images: z
+        .array(
+          z.object({
+            image: z.string().trim().min(1).max(2000),
+            caption: z.string().trim().max(160),
+            category: z.string().trim().min(1).max(50),
+          })
+        )
+        .min(1)
+        .max(60),
+      active: z.boolean(),
+    })
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const { loadGallery, saveGallery } = await import('./catalog.server');
+    const images = await loadGallery();
+    let order = images.reduce((max, image) => Math.max(max, image.sortOrder), 0);
+    const created = data.images.map((item) => ({
+      id: crypto.randomUUID(),
+      image: item.image,
+      caption: item.caption,
+      category: item.category,
+      active: data.active,
+      sortOrder: ++order,
+    }));
+    const gallery = await saveGallery([...images, ...created]);
+    return { ok: true, count: created.length, gallery };
+  });
+
+export const updateGalleryImage = createServerFn({ method: 'POST' })
+  .inputValidator(galleryItemInput.extend({ id: z.string().trim().min(1).max(100) }))
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const { loadGallery, saveGallery } = await import('./catalog.server');
+    const images = await loadGallery();
+    const current = images.find((image) => image.id === data.id);
+    if (!current) throw new Error('Foto não encontrada na galeria.');
+    const updated = {
+      id: data.id,
+      image: data.image,
+      caption: data.caption,
+      category: data.category,
+      active: data.active,
+      sortOrder: data.sortOrder ?? current.sortOrder,
+    };
+    const gallery = await saveGallery(
+      images.map((image) => (image.id === data.id ? updated : image))
+    );
+    return { ok: true, gallery };
+  });
+
+export const deleteGalleryImage = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({ id: z.string().trim().min(1).max(100) }))
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const { loadGallery, saveGallery } = await import('./catalog.server');
+    const images = await loadGallery();
+    const gallery = await saveGallery(images.filter((image) => image.id !== data.id));
+    return { ok: true, gallery };
   });

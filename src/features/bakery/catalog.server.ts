@@ -1,6 +1,40 @@
-import { products as fallbackProducts, type Product } from './data';
+import { products as fallbackProducts, type GalleryImage, type Product } from './data';
 
 export const DEFAULT_BANNER_IMAGE = '/images/di-hero.png';
+
+const GALLERY_KEY = 'gallery_images';
+
+function normalizeGallery(value: unknown): GalleryImage[] {
+  if (typeof value !== 'string' || !value.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === 'object' && item !== null && typeof item.image === 'string' && item.image.trim().length > 0
+      )
+      .map((item) => {
+        const id = item['id'];
+        const caption = item['caption'];
+        const category = item['category'];
+        const sortOrder = item['sortOrder'];
+        return {
+          id: typeof id === 'string' && id ? id : crypto.randomUUID(),
+          image: String(item['image']),
+          caption: typeof caption === 'string' ? caption : '',
+          category:
+            typeof category === 'string' && category.trim() ? category : 'Inspirações',
+          sortOrder:
+            typeof sortOrder === 'number' && Number.isFinite(sortOrder) ? sortOrder : 0,
+          active: item['active'] !== false,
+        };
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  } catch {
+    return [];
+  }
+}
 
 interface ProductRow {
   id: string;
@@ -79,6 +113,48 @@ export async function loadProducts(): Promise<{ products: Product[]; needsMigrat
 
   const rows = (data ?? []) as unknown as ProductRow[];
   return { products: rows.map(toProduct), needsMigration: false };
+}
+
+export async function loadGallery(): Promise<GalleryImage[]> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('bakery_settings')
+      .select('value')
+      .eq('key', GALLERY_KEY)
+      .maybeSingle();
+    if (error) {
+      if (!isMissingTable(error)) console.error('[catalog] falha ao carregar galeria', error);
+      return [];
+    }
+    return normalizeGallery(data?.value);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveGallery(images: GalleryImage[]): Promise<GalleryImage[]> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const sorted = [...images]
+    .map((image) => ({ ...image, active: image.active !== false }))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const { error } = await supabaseAdmin.from('bakery_settings').upsert(
+    {
+      key: GALLERY_KEY,
+      value: JSON.stringify(sorted),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'key' }
+  );
+  if (error) {
+    console.error('[catalog] falha ao salvar galeria', error);
+    throw new Error(
+      isMissingTable(error)
+        ? 'A configuração do site ainda não existe: rode a migration 0002 no Supabase.'
+        : 'Não foi possível salvar a galeria.'
+    );
+  }
+  return sorted;
 }
 
 export async function loadBannerImage(): Promise<string> {

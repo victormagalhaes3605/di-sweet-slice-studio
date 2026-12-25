@@ -21,6 +21,7 @@ function Home() {
   const { data } = useSuspenseQuery(catalogQuery);
   const bannerImage = data.bannerImage || '/images/di-hero.png';
   const products = data.products.filter((product) => product.active !== false);
+  const gallery = (data.gallery ?? []).filter((image) => image.active !== false).slice(0, 4);
 
   return (
     <>
@@ -104,6 +105,33 @@ function Home() {
           ))}
         </div>
       </section>
+
+      {gallery.length > 0 && (
+        <section className="home-gallery content-width">
+          <div className="section-title-row">
+            <div>
+              <span className="eyebrow">INSPIRAÇÕES PARA A SUA FESTA</span>
+              <h2>
+                Um pouco do que já saiu do forno <Heart className="heading-heart" />
+              </h2>
+              <p>Temas, flores, frutas e muito carinho em cada detalhe.</p>
+            </div>
+            <Button variant="link" asChild>
+              <Link to="/galeria">
+                Ver galeria completa <ArrowRight />
+              </Link>
+            </Button>
+          </div>
+          <div className="home-gallery-grid">
+            {gallery.map((image) => (
+              <Link to="/galeria" key={image.id} className="home-gallery-item">
+                <img src={image.image} alt={image.caption || 'Encomenda da Di'} loading="lazy" />
+                <span>{image.caption || image.category}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <Steps />
 

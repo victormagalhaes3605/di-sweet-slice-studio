@@ -10,6 +10,7 @@ export const products = [
  {id:'cenoura',name:'Bolo de Cenoura',category:'Bolos Caseiros',description:'Sabor de casa, com aquela cobertura generosa de chocolate.',price:55,image:'/images/di-cenoura.webp',badge:'Sabor de casa',flavors:['Chocolate','Brigadeiro']},
 ];
 export type Product = {id:string;name:string;category:string;description:string;price:number;image:string;badge:string;flavors:string[];active?:boolean;sortOrder?:number};
+export type GalleryImage = {id:string;image:string;caption:string;category:string;sortOrder:number;active?:boolean};
 export const sizes = [{id:'P',label:'P · 1 kg',extra:0},{id:'M',label:'M · 1,5 kg',extra:25},{id:'G',label:'G · 2 kg',extra:50}];
 export const money = (value:number) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value);
 export const dayKey = (date:Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;

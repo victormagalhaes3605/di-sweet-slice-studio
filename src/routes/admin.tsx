@@ -30,6 +30,9 @@ import {
   setCatalogProductActive,
   updateBanner,
   uploadSiteImage,
+  addGalleryImages,
+  updateGalleryImage,
+  deleteGalleryImage,
 } from '@/features/bakery/products.functions';
 import { adminCatalogQuery } from '@/features/bakery/queries';
 import {
@@ -41,6 +44,7 @@ import {
   itemPrice,
   deliveryFee,
   type Product,
+  type GalleryImage,
 } from '@/features/bakery/data';
 import { pageHead } from '@/features/bakery/meta';
 
@@ -541,6 +545,7 @@ function AdminPanel() {
   const { data: adminCatalog, refetch: refetchCatalog } = useQuery(adminCatalogQuery);
   const catalogProducts: Product[] = adminCatalog?.products ?? fallbackProducts;
   const bannerImage = adminCatalog?.bannerImage ?? '/images/di-hero.png';
+  const gallery: GalleryImage[] = adminCatalog?.gallery ?? [];
   const needsCatalogMigration = adminCatalog?.needsMigration ?? false;
   const change = useServerFn(updateOrderStatus);
   const toggle = useServerFn(setCatalogProductActive);
@@ -548,7 +553,7 @@ function AdminPanel() {
   const create = useServerFn(createAdminOrder);
   const update = useServerFn(updateAdminOrder);
   const remove = useServerFn(deleteAdminOrder);
-  const [view, setView] = useState<'orders' | 'products' | 'banner'>('orders');
+  const [view, setView] = useState<'orders' | 'products' | 'gallery' | 'banner'>('orders');
   const [filter, setFilter] = useState('Todos');
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -596,6 +601,7 @@ function AdminPanel() {
           [
             ['orders', 'Encomendas'],
             ['products', 'Produtos'],
+            ['gallery', 'Galeria'],
             ['banner', 'Banner'],
           ] as const
         ).map(([key, label]) => (
@@ -612,8 +618,8 @@ function AdminPanel() {
 
       {needsCatalogMigration && (
         <p className="demo-notice" role="alert" style={{ marginBottom: 16 }}>
-          Os produtos e o banner ainda estão a usar os valores padrão. Rode a migration 0002 no
-          Supabase para ativar o CRUD e o banner personalizado.
+          Os produtos, a galeria e o banner ainda estão a usar os valores padrão. Rode a migration
+          0002 no Supabase para ativar o CRUD e o banner personalizado.
         </p>
       )}
 
@@ -871,6 +877,17 @@ function AdminPanel() {
       {view === 'products' && (
         <ProductsManager
           products={catalogProducts}
+          needsMigration={needsCatalogMigration}
+          onChanged={async () => {
+            await refetchCatalog();
+            await client.invalidateQueries({ queryKey: ['catalog'] });
+          }}
+        />
+      )}
+
+      {view === 'gallery' && (
+        <GalleryManager
+          gallery={gallery}
           needsMigration={needsCatalogMigration}
           onChanged={async () => {
             await refetchCatalog();
@@ -1437,5 +1454,321 @@ function BannerManager({
         )}
       </div>
     </section>
+  );
+}
+
+const GALLERY_CATEGORIES = [
+  'Temáticos',
+  'Florais',
+  'Frutas & Sobremesas',
+  'Salgados',
+  'Mesas de Festa',
+  'Inspirações',
+];
+
+function captionFromFilename(name: string) {
+  const base = name.replace(/\.[^.]+$/, '');
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(base)) return '';
+  return base.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+function GalleryManager({
+  gallery,
+  needsMigration,
+  onChanged,
+}: {
+  gallery: GalleryImage[];
+  needsMigration: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const addBatch = useServerFn(addGalleryImages);
+  const update = useServerFn(updateGalleryImage);
+  const remove = useServerFn(deleteGalleryImage);
+  const upload = useServerFn(uploadSiteImage);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [category, setCategory] = useState('Temáticos');
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<GalleryImage | null>(null);
+  const categoryOptions = Array.from(new Set([...GALLERY_CATEGORIES, ...gallery.map((i) => i.category)]));
+
+  async function pickFiles(files: FileList | null) {
+    const list = Array.from(files ?? []);
+    if (!list.length) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const images: { image: string; caption: string; category: string }[] = [];
+    const failed: string[] = [];
+    for (let index = 0; index < list.length; index++) {
+      const file = list[index];
+      if (!file) continue;
+      setProgress(`Enviando foto ${index + 1} de ${list.length}…`);
+      try {
+        const dataUrl = await imageFileToDataUrl(file, 1400);
+        const result = await upload({ data: { dataUrl, folder: 'gallery' } });
+        images.push({
+          image: result.url,
+          caption: captionFromFilename(file.name),
+          category,
+        });
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : 'falha no envio'}`);
+      }
+    }
+    try {
+      if (images.length) {
+        setProgress(`Salvando ${images.length} foto(s) na galeria…`);
+        await addBatch({ data: { images, active: true } });
+        await onChanged();
+        setNotice(`${images.length} foto(s) adicionada(s) à galeria.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar as fotos.');
+    }
+    if (failed.length) setError(`Não foi possível enviar: ${failed.join(' | ')}`);
+    setProgress('');
+    setBusy(false);
+  }
+
+  async function removeImage(image: GalleryImage) {
+    if (!window.confirm(`Apagar a foto "${image.caption || image.category}" da galeria?`)) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await remove({ data: { id: image.id } });
+      if (editing?.id === image.id) setEditing(null);
+      await onChanged();
+      setNotice('Foto removida da galeria.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível apagar a foto.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <div className="section-title-row" style={{ marginBottom: 12 }}>
+        <div>
+          <span className="eyebrow">SITE</span>
+          <h2 style={{ fontSize: 24 }}>Galeria de inspirações</h2>
+        </div>
+        <div className="image-upload-row gallery-upload-row">
+          <label className="gallery-upload-category">
+            Categoria
+            <select
+              value={category}
+              disabled={busy || needsMigration}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {categoryOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+          </label>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = e.target.files ? Array.from(e.target.files) : [];
+              e.target.value = '';
+              if (!files.length) return;
+              const transfer = new DataTransfer();
+              files.forEach((file) => transfer.items.add(file));
+              void pickFiles(transfer.files);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || needsMigration}
+            onClick={() => fileInput.current?.click()}
+          >
+            {busy ? 'Enviando…' : 'Enviar várias fotos'}
+          </Button>
+        </div>
+      </div>
+
+      <p className="admin-hint">
+        Selecione várias fotos de uma vez. Cada foto entra na galeria com o nome do ficheiro como
+        legenda (pode editar depois). JPG, PNG, WebP ou GIF — até 4 MB cada.
+      </p>
+
+      {progress && (
+        <p className="demo-notice" role="status">
+          {progress}
+        </p>
+      )}
+      {notice && (
+        <p className="demo-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {editing && (
+        <GalleryItemEditor
+          key={editing.id}
+          initial={editing}
+          categoryOptions={categoryOptions}
+          onCancel={() => setEditing(null)}
+          onSubmit={async (draft) => {
+            await update({
+              data: {
+                id: draft.id,
+                image: draft.image,
+                caption: draft.caption,
+                category: draft.category,
+                active: draft.active !== false,
+                sortOrder: draft.sortOrder,
+              },
+            });
+            await onChanged();
+            setEditing(null);
+            setNotice('Foto atualizada.');
+          }}
+        />
+      )}
+
+      <div className="admin-gallery-grid">
+        {gallery.map((image) => (
+          <article className="admin-gallery-card" key={image.id}>
+            <img src={image.image} alt={image.caption || 'Foto da galeria'} loading="lazy" />
+            <div className="admin-gallery-meta">
+              <small>
+                {image.category} · ordem {image.sortOrder} ·{' '}
+                {image.active === false ? 'Oculta' : 'Visível'}
+              </small>
+              <p>{image.caption || 'Sem legenda'}</p>
+            </div>
+            <div className="admin-order-actions">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setEditing(image)}
+              >
+                Editar
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void removeImage(image)}
+              >
+                Apagar
+              </Button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {!gallery.length && (
+        <p className="empty-state">Nenhuma foto na galeria. Envie várias fotos de uma vez.</p>
+      )}
+    </section>
+  );
+}
+
+function GalleryItemEditor({
+  initial,
+  categoryOptions,
+  onSubmit,
+  onCancel,
+}: {
+  initial: GalleryImage;
+  categoryOptions: string[];
+  onSubmit: (draft: GalleryImage) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [caption, setCaption] = useState(initial.caption);
+  const [category, setCategory] = useState(initial.category);
+  const [sortOrder, setSortOrder] = useState(String(initial.sortOrder));
+  const [active, setActive] = useState(initial.active !== false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <form
+      className="form-stack order-editor product-editor"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+          await onSubmit({
+            ...initial,
+            caption: caption.trim(),
+            category: category.trim() || 'Inspirações',
+            active,
+            sortOrder: Math.max(0, Math.floor(Number(sortOrder) || 0)),
+          });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Não foi possível salvar a foto.');
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="form-two">
+        <label>
+          Legenda
+          <Input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={160} />
+        </label>
+        <label>
+          Categoria
+          <Input
+            list="gallery-category-options"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            maxLength={50}
+          />
+        </label>
+        <label>
+          Ordem
+          <Input
+            type="number"
+            min={0}
+            max={9999}
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+          />
+        </label>
+      </div>
+      <datalist id="gallery-category-options">
+        {categoryOptions.map((option) => (
+          <option key={option} value={option} />
+        ))}
+      </datalist>
+      <img className="dialog-product-img" src={initial.image} alt="Pré-visualização da foto" />
+      <label className="checkbox">
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+        Foto visível na galeria do site
+      </label>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="admin-order-actions">
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Salvando…' : 'Salvar foto'}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
   );
 }
